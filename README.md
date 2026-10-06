@@ -1,5 +1,10 @@
 # svg2tvg - convert svg to tvg and render tvg to image!
 
+This is a fork of [zig-lib-svg2tvg](https://github.com/nat3Github/zig-lib-svg2tvg) whose
+`zig-master` branch builds with Zig master (tested with 0.18.0-dev.35+5e754304d). It starts from
+2c72af8, the commit dvui depends on, changes only what Zig master breaks, and depends on the
+matching xml fork.
+
 - written in zig 0.16.0
 - dependency name: svg2tvg, module name: svg2tvg
 

@@ -90,8 +90,8 @@ pub fn Stack(T: type) type {
 pub const utils = struct {
     pub fn has_field(T: type, comptime name: []const u8) bool {
         comptime {
-            for (@typeInfo(T).@"struct".fields) |field| {
-                if (std.mem.eql(u8, field.name, name)) return true;
+            for (@typeInfo(T).@"struct".field_names) |field_name| {
+                if (std.mem.eql(u8, field_name, name)) return true;
             }
             return false;
         }
