@@ -13,21 +13,21 @@ pub fn main(init: std.process.Init) !void {
     const bytes_opt: ?[]const u8 = blk: {
         const set_name = args.next() orelse "feather";
         if (std.mem.eql(u8, set_name, "lucide")) {
-            inline for (@typeInfo(icons.tvg.lucide).@"struct".decls) |d| {
-                if (std.mem.eql(u8, d.name, icon_name)) {
-                    break :blk @field(icons.tvg.lucide, d.name);
+            inline for (@typeInfo(icons.tvg.lucide).@"struct".decl_names) |d_name| {
+                if (std.mem.eql(u8, d_name, icon_name)) {
+                    break :blk @field(icons.tvg.lucide, d_name);
                 }
             }
         } else if (std.mem.eql(u8, set_name, "entypo")) {
-            inline for (@typeInfo(icons.tvg.entypo).@"struct".decls) |d| {
-                if (std.mem.eql(u8, d.name, icon_name)) {
-                    break :blk @field(icons.tvg.entypo, d.name);
+            inline for (@typeInfo(icons.tvg.entypo).@"struct".decl_names) |d_name| {
+                if (std.mem.eql(u8, d_name, icon_name)) {
+                    break :blk @field(icons.tvg.entypo, d_name);
                 }
             }
         } else {
-            inline for (@typeInfo(icons.tvg.feather).@"struct".decls) |d| {
-                if (std.mem.eql(u8, d.name, icon_name)) {
-                    break :blk @field(icons.tvg.feather, d.name);
+            inline for (@typeInfo(icons.tvg.feather).@"struct".decl_names) |d_name| {
+                if (std.mem.eql(u8, d_name, icon_name)) {
+                    break :blk @field(icons.tvg.feather, d_name);
                 }
             }
         }

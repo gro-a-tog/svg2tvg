@@ -46,12 +46,12 @@ const IconList = struct {
 
 fn buildList(comptime ns: type) IconList {
     @setEvalBranchQuota(200_000);
-    const decls = @typeInfo(ns).@"struct".decls;
+    const decls = @typeInfo(ns).@"struct".decl_names;
     var bytes: [decls.len][]const u8 = undefined;
     var names: [decls.len][]const u8 = undefined;
-    for (decls, 0..) |d, i| {
-        bytes[i] = @field(ns, d.name);
-        names[i] = d.name;
+    for (decls, 0..) |name, i| {
+        bytes[i] = @field(ns, name);
+        names[i] = name;
     }
     const bytes_final = bytes;
     const names_final = names;

@@ -138,18 +138,18 @@ pub const utils = struct {
         return null;
     }
     pub fn auto_parse_def(T: type, self: *T, Def: type, att: []const u8, val: []const u8) !void {
-        const decls = @typeInfo(Def).@"struct".decls;
+        const decls = @typeInfo(Def).@"struct".decl_names;
         if (comptime decls.len == 0) @compileLog(Def);
-        inline for (decls) |decl| {
-            if (comptime has_field(T, decl.name)) {
-                const declT = @TypeOf(@field(Def, decl.name));
+        inline for (decls) |decl_name| {
+            if (comptime has_field(T, decl_name)) {
+                const declT = @TypeOf(@field(Def, decl_name));
                 if (comptime declT == f32 or declT == ?f32) {
-                    const v = try parseFloat(decl.name, att, val);
-                    if (v) |a| @field(self, decl.name) = a;
+                    const v = try parseFloat(decl_name, att, val);
+                    if (v) |a| @field(self, decl_name) = a;
                 }
                 if (comptime declT == SvgColor or declT == ?SvgColor) {
-                    const v = try parseColor(decl.name, att, val);
-                    if (v) |a| @field(self, decl.name) = a;
+                    const v = try parseColor(decl_name, att, val);
+                    if (v) |a| @field(self, decl_name) = a;
                 }
             }
         }
