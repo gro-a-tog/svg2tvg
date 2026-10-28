@@ -41,7 +41,7 @@ pub fn parse_path_data(allocator: std.mem.Allocator, d: []const u8) ![]Command {
                     }
                 } else dot = true;
             }
-            if (!scientific and c == '-' or c == '+') {
+            if ((!scientific and c == '-') or c == '+') {
                 if (start != i) {
                     try tokens.append(token[start..i]);
                     dot = false;
