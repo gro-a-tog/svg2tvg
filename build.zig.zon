@@ -1,7 +1,7 @@
 .{
     .name = .svg2tvg,
     .fingerprint = 0x15ec8a6405bb2ade,
-    .minimum_zig_version = "0.18.0-dev.35+5e754304d",
+    .minimum_zig_version = "0.18.0-dev.1005+75d48dfff",
     .version = "0.0.0",
     .dependencies = .{
         .xml = .{
