@@ -1,12 +1,12 @@
 .{
     .name = .svg2tvg,
     .fingerprint = 0x15ec8a6405bb2ade,
-    .minimum_zig_version = "0.18.0-dev.1005+75d48dfff",
+    .minimum_zig_version = "0.18.0-dev.1727+dc7c69682",
     .version = "0.0.0",
     .dependencies = .{
         .xml = .{
-            .url = "git+https://github.com/gro-a-tog/xml#f869e7f6e3248e4082674159be37d486e5cc7447",
-            .hash = "xml-0.2.0-cafefAQ7AgCZ5RbQTfTAQhGntoGC2TLDMSkORJeXU5HH",
+            .url = "git+https://github.com/gro-a-tog/xml#ae69935186a5a3128e61be92fb8575f8969123b3",
+            .hash = "xml-0.2.0-cafefOs6AgCRo90etN3KjOpHekhM4Sw7GUZU7FCtTtrV",
         },
     },
     .paths = .{
