@@ -8,7 +8,7 @@
 //! viewport, so that one unit of the result is one CSS pixel of it.
 //!
 //! What TinyVG cannot hold, the converter leaves out, and says so in
-//! `diagnostics`: see `Diagnostics.Error`. Three things it changes without
+//! `diagnostics`: see `Diagnostics.Error`. Four things it changes without
 //! a word, since nothing can be said per element:
 //!
 //! - TinyVG has no line caps and no line joins, and its readers draw both
@@ -16,6 +16,9 @@
 //!   rectangle that its stroke covers. Every other stroke comes out round.
 //! - A stroke has one width, so where `preserveAspectRatio="none"` scales
 //!   the axes apart, a stroke is as wide as keeps the area of a square.
+//! - TinyVG fills by the even-odd rule, as `rendering.zig` of its SDK
+//!   does, and SVG by nonzero unless `fill-rule` says. A path that crosses
+//!   itself can come out with a hole.
 //! - `em` is 16 pixels and `ex` is 8, since no `font-size` is read.
 //!
 //! The options are the fields of this file, as they were upstream, so that
@@ -174,11 +177,13 @@ fn write(gpa: Allocator, document: *const Document, options: Options, writer: *s
         } else null
     else space: {
         // A document with no viewBox is drawn at its own size and the
-        // picture stretched to the viewport, as css-images-3 §4.2 says of an
-        // image with natural dimensions. So a side the root gives as a
-        // length is that long, however long the viewport's is, and
-        // browsers say the same as a viewBox they make up for an image,
-        // fitted without regard to its ratio.
+        // picture stretched to the viewport: a side the root gives as a
+        // length is that long, however long the viewport's is. No
+        // specification says so. css-images-3 §4.2 "CSS⇋Object
+        // Negotiation" leaves to the object how it renders at a size that
+        // is not its natural one, and WebKitGTK draws an image this way,
+        // as if the root had a viewBox of its own size fitted without
+        // regard to its ratio.
         const natural = document.naturalSize(options.fragment);
         const own: Transform.ViewBox = .{
             .x = 0,
