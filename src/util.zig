@@ -7,7 +7,7 @@ const math = std.math;
 
 const root = @import("root.zig");
 const tvg = root.tvg;
-const Svg = root.conversion.Svg;
+const Transform = @import("Transform.zig");
 
 const Color = tvg.Color;
 const Path = tvg.Path;
@@ -166,11 +166,13 @@ pub const NodeMaker = struct {
     flushed: bool = true,
     lw: ?f32 = null,
 
+    /// `transform` maps the user space that the points, the radii and the
+    /// lengths handed to the maker are in to the space of the picture.
     pub fn init(
         alloc: Allocator,
-        svg: Svg,
+        transform: Transform,
     ) NodeMaker {
-        const m = make_node.init(svg);
+        const m = make_node.init(transform);
         return NodeMaker{
             .m = m,
             .cmds = std.array_list.Managed(Node).init(alloc),
@@ -192,7 +194,7 @@ pub const NodeMaker = struct {
         const command_len = len - self.cmds_len;
         if (command_len == 0) return;
         const iseg = IndexSegment{
-            .start = self.m.first,
+            .start = self.m.vw.apply(self.m.first),
             .command_idx = self.cmds_len,
             .command_len = command_len,
         };
@@ -245,13 +247,13 @@ pub const NodeMaker = struct {
         try self.cmds.append(nd);
         if (make_node_debug) std.log.warn("nodemakersmoot curve to", .{});
     }
-    pub fn elliptical_arc(self: *NodeMaker, rx: f32, ry: f32, rotation: f32, large_arc: bool, sweep_cw: bool, p: Point, rel: bool) !void {
-        const nd = self.m.elliptical_arc(self.lw, rx, ry, rotation, large_arc, sweep_cw, p, rel);
+    pub fn elliptical_arc(self: *NodeMaker, rx: f32, ry: f32, rotation: f32, large_arc: bool, sweep: bool, p: Point, rel: bool) !void {
+        const nd = self.m.elliptical_arc(self.lw, rx, ry, rotation, large_arc, sweep, p, rel);
         try self.cmds.append(nd);
         if (make_node_debug) std.log.warn("nodemakerelliptical arc", .{});
     }
-    pub fn circular_arc(self: *NodeMaker, r: f32, large_arc: bool, sweep_cw: bool, p: Point, rel: bool) !void {
-        const nd = self.m.circular_arc(self.lw, r, large_arc, sweep_cw, p, rel);
+    pub fn circular_arc(self: *NodeMaker, r: f32, large_arc: bool, sweep: bool, p: Point, rel: bool) !void {
+        const nd = self.m.circular_arc(self.lw, r, large_arc, sweep, p, rel);
         try self.cmds.append(nd);
         if (make_node_debug) std.log.warn("nodemakercirx arc", .{});
     }
@@ -272,7 +274,7 @@ pub const make_node = struct {
     last_control: ?Point = null,
     first: Point = Point{ .x = 0, .y = 0 },
     cur: Point = Point{ .x = 0, .y = 0 },
-    vw: Svg,
+    vw: Transform,
     fn set_last_control(self: *make_node, p: Point) void {
         self.last_control = p;
     }
@@ -295,7 +297,7 @@ pub const make_node = struct {
         self.cur = Point{ .x = 0, .y = 0 };
     }
 
-    pub fn init(vw: Svg) make_node {
+    pub fn init(vw: Transform) make_node {
         return make_node{
             .last_control = null,
             .vw = vw,
@@ -333,7 +335,7 @@ pub const make_node = struct {
         self.cur = addPoints(self.cur, p, rel);
         self.reset_last_control();
         return Node{ .line = NodeData(Point){
-            .data = self.vw.transform(self.cur),
+            .data = self.vw.apply(self.cur),
             .line_width = lw,
         } };
     }
@@ -357,8 +359,8 @@ pub const make_node = struct {
         self.set_last_control(compute_c);
         return Node{ .quadratic_bezier = NodeData(Node.QuadraticBezier){
             .data = Node.QuadraticBezier{
-                .c = self.vw.transform(compute_c),
-                .p1 = self.vw.transform(self.cur),
+                .c = self.vw.apply(compute_c),
+                .p1 = self.vw.apply(self.cur),
             },
             .line_width = lw,
         } };
@@ -371,9 +373,9 @@ pub const make_node = struct {
         self.set_last_control(compute_c1);
         return Node{ .bezier = NodeData(Node.Bezier){
             .data = Node.Bezier{
-                .c0 = self.vw.transform(compute_c0),
-                .c1 = self.vw.transform(compute_c1),
-                .p1 = self.vw.transform(self.cur),
+                .c0 = self.vw.apply(compute_c0),
+                .c1 = self.vw.apply(compute_c1),
+                .p1 = self.vw.apply(self.cur),
             },
             .line_width = lw,
         } };
@@ -386,8 +388,8 @@ pub const make_node = struct {
         self.set_last_control(reflected);
         return Node{ .quadratic_bezier = NodeData(Node.QuadraticBezier){
             .data = Node.QuadraticBezier{
-                .c = self.vw.transform(reflected),
-                .p1 = self.vw.transform(self.cur),
+                .c = self.vw.apply(reflected),
+                .p1 = self.vw.apply(self.cur),
             },
             .line_width = lw,
         } };
@@ -400,40 +402,51 @@ pub const make_node = struct {
         self.set_last_control(compute_c1);
         return Node{ .bezier = NodeData(Node.Bezier){
             .data = Node.Bezier{
-                .c0 = self.vw.transform(compute_c0),
-                .c1 = self.vw.transform(compute_c1),
-                .p1 = self.vw.transform(self.cur),
+                .c0 = self.vw.apply(compute_c0),
+                .c1 = self.vw.apply(compute_c1),
+                .p1 = self.vw.apply(self.cur),
             },
             .line_width = lw,
         } };
     }
-    pub fn elliptical_arc(self: *make_node, lw: ?f32, rx: f32, ry: f32, rotation: f32, large_arc: bool, sweep_ccw: bool, p: Point, rel: bool) Node {
+    /// `sweep` is the sweep flag of SVG, which is set for an arc drawn
+    /// towards growing angles: a turn to the right where y grows downwards.
+    /// TinyVG's is set for a turn to the left ("If sweep is 1, the ellipse
+    /// segment will make a left turn", under "Arc Ellipse" of its
+    /// specification), so the flag is written inverted, and the SDK's own
+    /// `tinyvg/svg.zig` inverts it back when it writes SVG.
+    pub fn elliptical_arc(self: *make_node, lw: ?f32, rx: f32, ry: f32, rotation: f32, large_arc: bool, sweep: bool, p: Point, rel: bool) Node {
         if (make_node_debug2) std.log.warn("make_node: elliptical_arc", .{});
         self.cur = addPoints(self.cur, p, rel);
         self.reset_last_control();
+        const ellipse = self.vw.ellipse(.{ .radius_x = rx, .radius_y = ry, .rotation = rotation });
         return Node{ .arc_ellipse = NodeData(Node.ArcEllipse){
             .data = Node.ArcEllipse{
-                .radius_x = rx,
-                .radius_y = ry,
-                .rotation = rotation,
+                .radius_x = ellipse.radius_x,
+                .radius_y = ellipse.radius_y,
+                .rotation = ellipse.rotation,
                 .large_arc = large_arc,
-                .sweep = !sweep_ccw,
-                .target = self.vw.transform(self.cur),
+                .sweep = !sweep,
+                .target = self.vw.apply(self.cur),
             },
             .line_width = lw,
         } };
     }
-    pub fn circular_arc(self: *make_node, lw: ?f32, r: f32, large_arc: bool, sweep_ccw: bool, p: Point, rel: bool) Node {
+    /// A circular arc stays one where the map scales both axes alike, and
+    /// is written as an arc of an ellipse where it does not. `sweep` is
+    /// SVG's, as in `elliptical_arc`.
+    pub fn circular_arc(self: *make_node, lw: ?f32, r: f32, large_arc: bool, sweep: bool, p: Point, rel: bool) Node {
         if (make_node_debug2) std.log.warn("make_node: circular_arc", .{});
+        if (!self.vw.isUniform()) return self.elliptical_arc(lw, r, r, 0, large_arc, sweep, p, rel);
         self.cur = addPoints(self.cur, p, rel);
         self.reset_last_control();
         return Node{
             .arc_circle = NodeData(Node.ArcCircle){
                 .data = Node.ArcCircle{
                     .large_arc = large_arc,
-                    .radius = r,
-                    .sweep = !sweep_ccw,
-                    .target = self.vw.transform(self.cur),
+                    .radius = self.vw.length(r),
+                    .sweep = !sweep,
+                    .target = self.vw.apply(self.cur),
                 },
                 .line_width = lw,
             },
