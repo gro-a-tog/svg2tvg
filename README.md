@@ -35,6 +35,9 @@ size, which a browser's backgrounds need.
     `std.log`.
   - `default_stroke_width` is 2. Pass 1 for SVG's own.
   - `default_color` is what `currentColor` means.
+  - `max_elements` is how many elements a document may draw, 65,536 unless you say. Each
+    element a `use` refers to counts every time it is drawn, and a document that draws more
+    fails with `error.TooManyElements`.
 - One unit of the TinyVG document is one CSS pixel of the viewport. Its header holds the
   viewport's size, rounded up.
 - `tvg.parse` reads a TinyVG document.

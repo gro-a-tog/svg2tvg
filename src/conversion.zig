@@ -52,6 +52,10 @@ const Options = @This();
 /// How deep the elements of the document may nest, each `use` on the way
 /// counted with what it refers to.
 xml_max_nesting: usize = 256,
+/// How many elements the converter may draw, each one that a `use` refers
+/// to counted every time it is drawn. A document of a kilobyte whose `use`
+/// elements each draw two more asks for millions of shapes.
+max_elements: usize = 1 << 16,
 /// The width of a stroke that gives none, in user units. SVG's is 1. It
 /// stays 2 here, as the converter had it before it read lengths.
 default_stroke_width: f32 = 2,
@@ -91,6 +95,8 @@ pub const ConvertError = error{
     /// Elements nest deeper than `xml_max_nesting`, which a `use` that
     /// refers to itself also does.
     NestingTooDeep,
+    /// The document draws more elements than `max_elements`.
+    TooManyElements,
     /// The `d` of a `path` starts with a number.
     InvalidPathData,
     /// The `d` of a `path` holds a letter that is no command.
@@ -142,6 +148,7 @@ fn write(gpa: Allocator, document: *const Document, options: Options, writer: *s
         .arena = arena,
         .options = &options,
         .document = document,
+        .elements_left = options.max_elements,
         .current_color = switch (options.default_color) {
             .col => |color| color,
             .att => black,
@@ -412,6 +419,8 @@ const Converter = struct {
     builder: *tvg.builder.Builder(*std.Io.Writer) = undefined,
     colors: ColMap = .empty,
     current_color: Color,
+    /// How many elements `draw` may still take.
+    elements_left: usize,
 
     const PaintValue = union(enum) {
         none,
@@ -546,6 +555,8 @@ const Converter = struct {
 
     fn draw(converter: *Converter, element: Document.Element, space: Space, inherited: Properties, depth: usize) WriteError!void {
         if (depth > converter.options.xml_max_nesting) return error.NestingTooDeep;
+        if (converter.elements_left == 0) return error.TooManyElements;
+        converter.elements_left -= 1;
         const kind = Kind.of.get(element.name) orelse {
             // An element of no known kind may be a group by another name.
             try converter.report(.{ .unknown_element = .{ .name = element.name } });

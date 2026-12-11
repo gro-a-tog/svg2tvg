@@ -471,6 +471,27 @@ test "a use draws what it names, moved by its x and y" {
     , .{}));
 }
 
+test "a document that draws more elements than the limit is refused" {
+    // Each group draws the one before it twice, so the last one draws over
+    // a thousand elements of a document that holds 28.
+    const doubling =
+        \\<svg xmlns="http://www.w3.org/2000/svg" width="4" height="4"><defs>
+        \\<rect id="a0" width="1" height="1"/>
+        \\<g id="a1"><use href="#a0"/><use href="#a0"/></g>
+        \\<g id="a2"><use href="#a1"/><use href="#a1"/></g>
+        \\<g id="a3"><use href="#a2"/><use href="#a2"/></g>
+        \\<g id="a4"><use href="#a3"/><use href="#a3"/></g>
+        \\<g id="a5"><use href="#a4"/><use href="#a4"/></g>
+        \\<g id="a6"><use href="#a5"/><use href="#a5"/></g>
+        \\<g id="a7"><use href="#a6"/><use href="#a6"/></g>
+        \\<g id="a8"><use href="#a7"/><use href="#a7"/></g>
+        \\</defs><use href="#a8"/></svg>
+    ;
+    try testing.expectError(error.TooManyElements, conversion.tvg_from_svg(testing.allocator, doubling, .{ .max_elements = 1000 }));
+    const tvg_bytes = try conversion.tvg_from_svg(testing.allocator, doubling, .{});
+    testing.allocator.free(tvg_bytes);
+}
+
 test "a symbol takes the size its use gives it" {
     try expectPicture(
         \\100x100
