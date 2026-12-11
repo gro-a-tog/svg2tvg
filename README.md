@@ -1,12 +1,13 @@
 # svg2tvg - convert svg to tvg and render tvg to image!
 
 This is a fork of [zig-lib-svg2tvg](https://github.com/nat3Github/zig-lib-svg2tvg) whose
-`zig-master` branch builds with Zig master (tested with 0.18.0-dev.35+5e754304d). It starts from
-2c72af8, the commit dvui depends on, changes only what Zig master breaks, and depends on the
-matching xml fork.
+`zig-master` branch builds with Zig master (tested with 0.18.0-dev.1754+00727894f) and depends on
+the matching xml fork. It starts from 2c72af8, the commit dvui depends on. Beyond what Zig master
+breaks, it reads lengths with their units, draws for a viewport, and tells an image's natural
+size, which a browser's backgrounds need.
 
-- written in zig 0.16.0
 - dependency name: svg2tvg, module name: svg2tvg
+- `zig build test` runs the tests
 
 ## status / background
 
@@ -19,50 +20,62 @@ matching xml fork.
 
 # api
 
-- tvg_from_svg(...) - convert svg to tvg
-- renderStream(...) - render tvg to an image
-- RenderOptions - Options for rendering
+- `tvg_from_svg(gpa, svg_bytes, options)` converts the bytes of an SVG document to TinyVG.
+- `Document.parse(gpa, svg_bytes, .{})` reads a document once. `document.naturalSize(fragment)`
+  gives its natural width, height and ratio, each of them optional, as SVG 2 §8.12 has them for
+  an embedded image, and `convert(gpa, &document, options)` makes a picture of it, as often as
+  the caller wants one.
+- `Options` are the fields of `src/conversion.zig`, each with a default:
+  - `viewport` is the size to draw at, in CSS pixels that need not be whole. A percentage is taken
+    of it, or of the `viewBox`, which `preserveAspectRatio` fits into it. Without a viewport the
+    document is drawn at its own size, and `error.NoWidthHeightDefined` says that it has none.
+  - `fragment` is the part of the image's URL after `#`: the `id` of a `view` element, or
+    `svgView(viewBox(...))`.
+  - `diagnostics` takes each thing the converter left out. Without it each is a warning of
+    `std.log`.
+  - `default_stroke_width` is 2. Pass 1 for SVG's own.
+  - `default_color` is what `currentColor` means.
+- One unit of the TinyVG document is one CSS pixel of the viewport. Its header holds the
+  viewport's size, rounded up.
+- `tvg.parse` reads a TinyVG document.
 
 ## usage:
 
 ```zig
-test "convert to tvg and render" {
-    const svg2tvg = @import("svg2tvg");
+const svg2tvg = @import("svg2tvg");
+
+test "the natural size, and a picture for a viewport" {
     const gpa = std.testing.allocator;
-    var arena = std.heap.ArenaAllocator.init(gpa);
+    var document = try svg2tvg.Document.parse(gpa, svg_bytes, .{});
+    defer document.deinit();
+
+    const natural = document.naturalSize(null);
+    _ = natural.width orelse 300;
+
+    var arena: std.heap.ArenaAllocator = .init(gpa);
     defer arena.deinit();
-    const alloc = arena.allocator();
-
-    const Wrapper = struct {
-        width: i64,
-        height: i64,
-        img: *MyImage,
-        pub fn setPixel(self: *@This(), x: i64, y: i64, color: [4]u8) void {
-            const pix: MyPixel = .init_from_u8_slice(&color);
-            self.img.set_pixel(@intCast(x), @intCast(y), pix);
-        }
-    };
-
-    const width_and_height = 200;
-
-    var myImage = try MyImageType.init(alloc, width_and_height, width_and_height);
-    const my_svg_icon_data = icons.svg.feather.activity;
-
-    var w = std.ArrayList(u8).init(alloc);
-    try svg2tvg.tvg_from_svg(alloc, w.writer(), svg_bytes);
-
-    var image_wrapper = Wrapper{
-        .img = img,
-        .width = @intCast(img.get_width()),
-        .height = @intCast(img.get_height()),
-    };
-
-    var fb = std.io.fixedBufferStream(w.items);
-    try svg2tvg.renderStream(alloc, &image_wrapper, fb.reader(), .{}); <-- you can use options here
-
-    ...
+    var diagnostics: svg2tvg.Diagnostics = .{ .arena = arena.allocator() };
+    const tvg_bytes = try svg2tvg.convert(gpa, &document, .{
+        .viewport = .{ .width = 100, .height = 37.5 },
+        .diagnostics = &diagnostics,
+    });
+    defer gpa.free(tvg_bytes);
+    for (diagnostics.errors.items) |left_out| std.log.info("{f}", .{left_out});
 }
 ```
+
+## what is read
+
+- `svg`, `g`, `a`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `path`, `use` and
+  `symbol`, with `fill`, `stroke`, `stroke-width`, `stroke-linecap` on a `line`, `color` and
+  `display="none"`.
+- A length in any absolute unit, in `em` and `ex` of a font of 16 pixels, and in percent.
+- `viewBox` and `preserveAspectRatio` on the root, on a `view` and on a `symbol`.
+- The background of the root's `style`.
+
+Not read, and said in `diagnostics`: `transform`, opacity, clipping, masks, gradients, patterns,
+filters, markers, dashes, text, images, a nested `svg`, style sheets, and any `style` but the
+root's. TinyVG has no line caps or joins, and its readers draw both round.
 
 ## Credit:
 

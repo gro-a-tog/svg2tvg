@@ -9,7 +9,6 @@ const ut = svg2tvg.ut;
 const tvg = svg2tvg.tvg;
 const z2d = @import("z2d");
 const ldrw = @import("stroke.zig");
-const Svg = svg2tvg.conversion.Svg;
 
 const DrawCommand = tvg.parsing.DrawCommand;
 const Style = tvg.Style;
@@ -476,11 +475,14 @@ pub fn get_props(colors: []Color, cmd: DrawCommand) !FillProperties {
     };
 }
 pub fn flatten_into_path(alloc: Allocator, cmd: DrawCommand, og_width: f32, og_height: f32) ![]Segment {
-    var m = ut.NodeMaker.init(alloc, Svg{
-        .viewBox = .{ .h = og_height, .w = og_width, .x = 0, .y = 0 },
-        .width = og_width,
-        .height = og_height,
-    });
+    var m = ut.NodeMaker.init(alloc, .fit(
+        .{ .x = 0, .y = 0, .width = og_width, .height = og_height },
+        .{},
+        0,
+        0,
+        og_width,
+        og_height,
+    ));
     switch (cmd) {
         .fill_path => |a| {
             return a.path.segments;
