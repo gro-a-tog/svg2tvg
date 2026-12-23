@@ -5,8 +5,8 @@
     .version = "0.0.0",
     .dependencies = .{
         .xml = .{
-            .url = "git+https://github.com/gro-a-tog/xml#ae69935186a5a3128e61be92fb8575f8969123b3",
-            .hash = "xml-0.2.0-cafefOs6AgCRo90etN3KjOpHekhM4Sw7GUZU7FCtTtrV",
+            .url = "git+https://github.com/gro-a-tog/xml#b109b94ddb62bd4ee2e840671827d0f27e73c407",
+            .hash = "xml-0.2.0-cafefIA8AgCLSScsUy7GiwVj6q0sb5atzmtiad0VD0pu",
         },
     },
     .paths = .{
