@@ -29,6 +29,7 @@ test "Typecheck everything" {
 }
 
 test {
+    _ = svg_ut;
     _ = Document;
     _ = Diagnostics;
     _ = Length;

@@ -91,9 +91,14 @@ pub const NumberIterator = struct {
         InvalidNumber,
     };
 
-    pub fn next(it: *NumberIterator) Error!?f32 {
+    /// The first character past the separators, or null at the end.
+    pub fn peek(it: *NumberIterator) ?u8 {
         while (it.index < it.text.len and (std.ascii.isWhitespace(it.text[it.index]) or it.text[it.index] == ',')) it.index += 1;
-        if (it.index == it.text.len) return null;
+        return if (it.index == it.text.len) null else it.text[it.index];
+    }
+
+    pub fn next(it: *NumberIterator) Error!?f32 {
+        if (it.peek() == null) return null;
         const len = Length.numberLen(it.text[it.index..]);
         if (len == 0) return error.InvalidNumber;
         const value = std.fmt.parseFloat(f32, it.text[it.index..][0..len]) catch return error.InvalidNumber;

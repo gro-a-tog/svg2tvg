@@ -1,5 +1,6 @@
 const root = @import("root.zig");
 const std = @import("std");
+const NumberIterator = @import("Document.zig").NumberIterator;
 
 pub const NodeType = enum {
     move_to,
@@ -20,88 +21,61 @@ pub const Command = struct {
     values: []const f32,
 };
 
-pub fn parse_path_data(allocator: std.mem.Allocator, d: []const u8) ![]Command {
-    var commands = std.array_list.Managed(Command).init(allocator);
-    var it = std.mem.tokenizeAny(u8, d, " ,\t\n\r");
-
-    var tokens = std.array_list.Managed([]const u8).init(allocator);
-    while (it.next()) |token| {
-        // std.log.warn("token: {s}", .{token});
-        var scientific: bool = false;
-        var start: usize = 0;
-        var dot: bool = false;
-        var i: usize = 0;
-        while (i < token.len) {
-            const c = token[i];
-            if (c == '.') {
-                if (dot) {
-                    if (start != i) {
-                        try tokens.append(token[start..i]);
-                        start = i;
-                    }
-                } else dot = true;
+/// The commands of path data, by the grammar of SVG 2 §9.3.9, each with all
+/// the numbers that follow its letter. The result is in `arena`.
+pub fn parse_path_data(arena: std.mem.Allocator, d: []const u8) ![]Command {
+    var commands: std.ArrayList(Command) = .empty;
+    var numbers: NumberIterator = .{ .text = d };
+    while (numbers.peek()) |letter| {
+        if (!std.ascii.isAlphabetic(letter)) return if (commands.items.len == 0) error.InvalidPathData else error.InvalidCharacter;
+        const node_type = try map_command_to_node(letter);
+        numbers.index += 1;
+        var values: std.ArrayList(f32) = .empty;
+        while (numbers.peek()) |first| {
+            if (std.ascii.isAlphabetic(first)) break;
+            const place = values.items.len % 7;
+            if (node_type == .elliptical_arc and (place == 3 or place == 4)) {
+                // A flag is one digit, which nothing need part from what is next.
+                if (first != '0' and first != '1') return error.InvalidPathData;
+                numbers.index += 1;
+                try values.append(arena, @floatFromInt(first - '0'));
+                continue;
             }
-            if ((!scientific and c == '-') or c == '+') {
-                if (start != i) {
-                    try tokens.append(token[start..i]);
-                    dot = false;
-                    start = i;
-                }
-            }
-            if (c == 'e') {
-                scientific = true;
-            } else if (std.ascii.isAlphabetic(c)) {
-                if (start != i) {
-                    try tokens.append(token[start..i]);
-                }
-                try tokens.append(token[i .. i + 1]);
-                dot = false;
-                start = i + 1;
-            }
-            i = i + 1;
+            const value = numbers.next() catch return error.InvalidCharacter;
+            if (!std.math.isFinite(value.?)) return error.InvalidPathData;
+            try values.append(arena, value.?);
         }
-        if (start != token.len)
-            try tokens.append(token[start..token.len]);
+        try commands.append(arena, .{ .node_type = node_type, .rel = std.ascii.isLower(letter), .values = values.items });
     }
-    // for (tokens.items) |tk| std.log.warn("{s}", .{tk});
-
-    var current_cmd: ?u8 = null;
-    var is_relative: bool = false;
-
-    var values = std.array_list.Managed(f32).init(allocator);
-    var grabbing = false;
-    for (tokens.items) |token| {
-        if (std.ascii.isAlphabetic(token[0])) {
-            if (!grabbing) {
-                current_cmd = token[0];
-                is_relative = std.ascii.isLower(current_cmd.?);
-                grabbing = true;
-            } else {
-                try commands.append(Command{
-                    .node_type = try map_command_to_node(current_cmd.?),
-                    .rel = is_relative,
-                    .values = try allocator.dupe(f32, values.items),
-                });
-                values = std.array_list.Managed(f32).init(allocator);
-                current_cmd = token[0];
-                is_relative = std.ascii.isLower(current_cmd.?);
-            }
-        } else if (current_cmd == null) {
-            return error.InvalidPathData;
-        } else {
-            // std.log.warn("{s}", .{token});
-            const val = try std.fmt.parseFloat(f32, token);
-            std.debug.assert(std.math.isNormal(val) or val == 0);
-            try values.append(val);
-        }
-    }
-    try commands.append(Command{
-        .node_type = try map_command_to_node(current_cmd.?),
-        .rel = is_relative,
-        .values = try allocator.dupe(f32, values.items),
-    });
     return commands.items;
 }
+
+fn expectNumbers(expected: []const f32, d: []const u8) !void {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const commands = try parse_path_data(arena.allocator(), d);
+    try std.testing.expectEqualSlices(f32, expected, commands[commands.len - 1].values);
+}
+
+test "a number of path data ends where the next begins" {
+    try expectNumbers(&.{ 1.5, 0.5, -2, 3 }, "M1.5.5-2+3");
+    try expectNumbers(&.{ 1e-5, -3, 200, 1000 }, "M1e-5-3 2e+2,1E3");
+    try expectNumbers(&.{ 1, 1, 0, 0, 1, 10, 10 }, "M0 0a1 1 0 0110 10");
+    try expectNumbers(&.{ 1, 1, 0, 1, 0, 0.5, 6 }, "M0 0a1 1 0 1 0.5 6");
+}
+
+test "path data with a number that is too large or too small to be exact stops no program" {
+    try expectNumbers(&.{ 1e-40, 0 }, "M1e-40 1e-60");
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.expectError(error.InvalidPathData, parse_path_data(arena.allocator(), "M1e40 0"));
+    try std.testing.expectError(error.InvalidPathData, parse_path_data(arena.allocator(), "1 2"));
+    try std.testing.expectError(error.InvalidPathData, parse_path_data(arena.allocator(), "M0 0 A1 1 0 2 0 3 3"));
+    try std.testing.expectError(error.UnknownCommand, parse_path_data(arena.allocator(), "M0 0 X1"));
+    try std.testing.expectError(error.InvalidCharacter, parse_path_data(arena.allocator(), "M0 #"));
+    try std.testing.expectEqual(0, (try parse_path_data(arena.allocator(), " ")).len);
+}
+
 fn map_command_to_node(c: u8) !NodeType {
     return switch (std.ascii.toLower(c)) {
         'm' => NodeType.move_to,
